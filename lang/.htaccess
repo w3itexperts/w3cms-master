@@ -1,0 +1,10 @@
+# Nothing in this folder is meant to be requested from a browser.
+# Translation files are PHP that the application loads itself.
+
+<IfModule mod_authz_core.c>
+    Require all denied
+</IfModule>
+<IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+</IfModule>

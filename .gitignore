@@ -1,0 +1,39 @@
+/.phpunit.cache
+/node_modules
+/public/build
+/public/hot
+/public/storage
+/public/themes
+/public/modules
+/storage/*.key
+/vendor
+.env.production
+.phpunit.result.cache
+Homestead.json
+Homestead.yaml
+auth.json
+npm-debug.log
+yarn-error.log
+/.fleet
+/.idea
+/.vscode
+
+.env
+.env.backup
+
+# Environment files
+.env.*
+!.env.example
+
+# Laravel runtime files
+/storage/logs/
+/storage/framework/cache/
+/storage/framework/sessions/
+/storage/framework/views/
+
+# Local database backups
+*.sql
+*.sql.gz
+
+# Local configuration
+/wrangler.local.jsonc

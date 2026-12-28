@@ -1,0 +1,41 @@
+# Uploaded files live here and are reachable from the web through public/storage.
+# Nothing in this folder may ever be executed or interpreted as a page.
+
+Options -Indexes -ExecCGI
+
+# storage/.htaccess denies the whole storage folder; public uploads are the one exception.
+<IfModule mod_authz_core.c>
+    Require all granted
+</IfModule>
+
+# Never hand a file in here to PHP.
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php8.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>
+RemoveHandler .php .phtml .phar .php3 .php4 .php5 .php7 .php8 .pht .phps .cgi .pl .py .sh
+RemoveType .php .phtml .phar .php3 .php4 .php5 .php7 .php8 .pht .phps
+
+# Refuse script and page files outright, whatever handler the server has.
+<FilesMatch "(?i)\.(php\d?|phtml|phar|pht|phps|cgi|pl|py|sh|bat|cmd|exe|asp|aspx|jsp|html?|shtml|xhtml|js|mjs)$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Stop browsers from guessing a type, and from running script inside an SVG.
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+    <FilesMatch "(?i)\.svgz?$">
+        Header set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    </FilesMatch>
+</IfModule>

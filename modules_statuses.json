@@ -1,0 +1,10 @@
+{
+    "Installation": true,
+    "W3CPT": true,
+    "W3Options": true,
+    "SolarMitra": true,
+    "CustomField": true,
+    "SampleModule": true,
+    "AppManager": false,
+    "TestingModule": true
+}

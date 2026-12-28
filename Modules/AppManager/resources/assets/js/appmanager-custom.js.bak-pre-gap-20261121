@@ -1,0 +1,2239 @@
+/**
+ * AppManager admin UI — single bundle (SolarMitra business-custom.js pattern).
+ * Page inits use jQuery guards on root elements; convert inner logic to jQuery incrementally.
+ */
+'use strict';
+
+function w3appsReadPageConfig() {
+    var $el = $('#w3app-page-config');
+    if (!$el.length) { return {}; }
+    try { return JSON.parse($el.text()); } catch (e) { return {}; }
+}
+window.w3appsReadPageConfig = w3appsReadPageConfig;
+
+function initW3appsDefaultSelects($root) {
+    if (!jQuery.fn.selectpicker) { return; }
+    var $scope = $root && $root.length ? $root : jQuery(document);
+    $scope.find('select.default-select').each(function () {
+        var $sel = jQuery(this);
+        if ($sel.data('selectpicker')) { $sel.selectpicker('refresh'); }
+        else { $sel.selectpicker(); }
+    });
+}
+
+window.w3appsRefreshSelects = function ($root) { initW3appsDefaultSelects($root); };
+
+jQuery(document).on('shown.bs.modal', '.modal', function () { initW3appsDefaultSelects(jQuery(this)); });
+jQuery(document).on('shown.bs.collapse', '.accordion-collapse', function () { initW3appsDefaultSelects(jQuery(this)); });
+window.w3appsGoToStep = function (step) {
+    if (typeof window.w3appsWizardGoTo === 'function') { window.w3appsWizardGoTo(step); }
+};
+
+function initW3appsShell() {
+    var $page = jQuery('.w3apps-page').first();
+    var active = $page.data('w3apps-page') || jQuery('body').attr('data-w3apps-page') || '';
+    var title = $page.data('w3apps-title') || 'W3Apps';
+    jQuery('#w3apps-header-title, #w3aHeaderTitle').text(title);
+    var $menu = jQuery('#menu');
+    if ($menu.length) {
+        if (active) {
+            $menu.find('[data-nav="' + active + '"]').each(function () {
+                var $link = jQuery(this);
+                $link.closest('li').addClass('mm-active');
+                $link.parents('ul').each(function () {
+                    var $sub = jQuery(this);
+                    if (!$sub.parent('li').length) { return; }
+                    var $parent = $sub.parent('li');
+                    $parent.addClass('mm-active');
+                    $parent.children('a.has-arrow').attr('aria-expanded', 'true');
+                    $sub.attr('aria-expanded', 'true');
+                });
+            });
+        }
+        if (typeof jQuery.fn.metisMenu === 'function') { $menu.metisMenu(); }
+    }
+    setTimeout(function () { initW3appsDefaultSelects(); }, 550);
+}
+
+function initW3appsCatalogList() {
+    var $pageSize = jQuery('#w3appPageSize');
+    if (!$pageSize.length && !jQuery('#w3appSearchForm').length) { return; }
+    $pageSize.on('change', function () {
+        var $sizeForm = jQuery(this).closest('form');
+        if ($sizeForm.length) { $sizeForm.trigger('submit'); }
+    });
+}
+
+function initW3appsAuthors() {
+    if (!jQuery('#w3auBody').length) { return; }
+        (function () {
+            var activeRow = null;
+            var viewEl = document.getElementById('w3auViewDrawer');
+            var editEl = document.getElementById('w3auEditDrawer');
+            var viewDrawer = viewEl ? new bootstrap.Offcanvas(viewEl) : null;
+            var editDrawer = editEl ? new bootstrap.Offcanvas(editEl) : null;
+            var totalBase = 24;
+
+            function rowData(row) {
+                return {
+                    name: row.getAttribute('data-name') || '',
+                    email: row.getAttribute('data-email') || '',
+                    company: row.getAttribute('data-company') || '',
+                    type: row.getAttribute('data-type') || 'individual',
+                    status: row.getAttribute('data-status') || 'active',
+                    apps: row.getAttribute('data-apps') || '0',
+                    downloads: row.getAttribute('data-downloads') || '0',
+                    rating: row.getAttribute('data-rating') || '0',
+                    joined: row.getAttribute('data-joined') || '',
+                    initials: row.getAttribute('data-initials') || 'AU',
+                    color: row.getAttribute('data-color') || '#3b82f6',
+                    website: row.getAttribute('data-website') || '',
+                    bio: row.getAttribute('data-bio') || '',
+                    verification: row.getAttribute('data-verification') || 'pending'
+                };
+            }
+
+            function starsHtml(rating) {
+                var n = parseFloat(rating) || 0;
+                var html = '';
+                var i;
+                for (i = 1; i <= 5; i++) {
+                    if (n >= i) html += '<i class="fa-solid fa-star"></i>';
+                    else if (n >= i - 0.5) html += '<i class="fa-solid fa-star-half-stroke"></i>';
+                    else html += '<i class="fa-regular fa-star"></i>';
+                }
+                return '<span class="w3au-stars" aria-label="Rated ' + n.toFixed(1) + '">' + html + '<span>' + n.toFixed(1) + '</span></span>';
+            }
+
+            function paint(row) {
+                var d = rowData(row);
+                var cells = row.cells;
+                cells[2].innerHTML = '<div class="w3au-person"><span class="w3au-avatar" style="background:' + d.color + '">' + d.initials + '</span><div><div class="fw-semibold">' + d.name + '</div><div class="small text-muted">' + d.email + '</div></div></div>';
+                var typeLabels = { individual: 'Individual', company: 'Company', w3cms: 'W3CMS' };
+                var typeKey = (d.type || 'individual').toLowerCase();
+                cells[3].innerHTML = '<span class="badge w3au-type w3au-type--' + typeKey + '">' + (typeLabels[typeKey] || d.type) + '</span>';
+                cells[4].textContent = d.company;
+                cells[5].textContent = d.apps;
+                cells[6].textContent = d.downloads;
+                var ratingNum = parseFloat(d.rating) || 0;
+                cells[7].innerHTML = ratingNum > 0 ? starsHtml(d.rating) : '<span class="text-muted">—</span>';
+                var statusKey = (d.status || 'active').toLowerCase();
+                var statusLabel = statusKey === 'inactive' ? 'Inactive' : 'Active';
+                cells[8].innerHTML = '<span class="w3au-status w3au-status--' + statusKey + '">' + statusLabel + '</span>';
+                cells[9].textContent = d.joined;
+            }
+
+            function setSelect(id, value) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.value = value;
+                if (window.jQuery && jQuery.fn.selectpicker) {
+                    jQuery(el).selectpicker('val', value);
+                    jQuery(el).selectpicker('refresh');
+                }
+            }
+
+            function initialsOf(name) {
+                var parts = (name || '').trim().split(/\s+/).filter(Boolean);
+                if (!parts.length) return 'AU';
+                if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+                return (parts[0][0] + parts[1][0]).toUpperCase();
+            }
+
+            function fillView(row) {
+                var d = rowData(row);
+                var avatar = document.getElementById('w3auViewAvatar');
+                avatar.textContent = d.initials;
+                avatar.style.background = d.color;
+                document.getElementById('w3auViewTitle').textContent = d.name;
+                document.getElementById('w3auViewEmail').textContent = d.email;
+                document.getElementById('w3auViewCompany').textContent = d.company || '—';
+                var typeLabels = { individual: 'Individual', company: 'Company', w3cms: 'W3CMS' };
+                var typeKey = (d.type || 'individual').toLowerCase();
+                document.getElementById('w3auViewType').textContent = typeLabels[typeKey] || d.type;
+                document.getElementById('w3auViewApps').textContent = d.apps;
+                var viewDownloads = document.getElementById('w3auViewDownloads');
+                if (viewDownloads) { viewDownloads.textContent = d.downloads; }
+                var ratingNum = parseFloat(d.rating) || 0;
+                document.getElementById('w3auViewRating').textContent = ratingNum > 0 ? d.rating : '—';
+                document.getElementById('w3auViewStatus').textContent = d.status;
+                document.getElementById('w3auViewJoined').textContent = d.joined || '—';
+                document.getElementById('w3auViewWebsite').textContent = d.website || '—';
+                document.getElementById('w3auViewBio').textContent = d.bio || '—';
+            }
+
+            function fillEdit(row) {
+                var d = row ? rowData(row) : null;
+                var form = document.getElementById('w3auEditForm');
+                var storeAction = form.getAttribute('data-store-action') || form.action;
+                var updateTpl = form.getAttribute('data-update-action') || '';
+                var authorId = row ? row.getAttribute('data-author-id') : '';
+                var methodInput = form.querySelector('input[name="_method"]');
+                if (authorId && updateTpl) {
+                    form.action = updateTpl.replace('__ID__', authorId);
+                    if (!methodInput) {
+                        methodInput = document.createElement('input');
+                        methodInput.type = 'hidden';
+                        methodInput.name = '_method';
+                        form.appendChild(methodInput);
+                    }
+                    methodInput.value = 'PUT';
+                } else {
+                    form.action = storeAction;
+                    if (methodInput) { methodInput.remove(); }
+                }
+                document.getElementById('w3auEditTitle').textContent = d ? 'Edit Author' : 'Add Author';
+                document.getElementById('w3auEditSub').textContent = d ? 'Update the author profile and manage account details.' : 'Create a new author profile and manage account details.';
+                document.getElementById('w3auName').value = d ? d.name : '';
+                document.getElementById('w3auEmail').value = d ? d.email : '';
+                document.getElementById('w3auWebsite').value = d ? d.website : '';
+                document.getElementById('w3auCompany').value = d ? d.company : '';
+                document.getElementById('w3auBio').value = d ? d.bio : '';
+                document.getElementById('w3auBioCount').textContent = ((d ? d.bio : '').length) + ' / 500';
+                setSelect('w3auType', d ? d.type : 'individual');
+                setSelect('w3auVerification', d ? d.verification : 'pending');
+                setSelect('w3auAccount', d ? d.status : 'active');
+                var preview = document.getElementById('w3auAvatarPreview');
+                if (preview) {
+                    preview.innerHTML = '<i class="fa-solid fa-user"></i>';
+                }
+                var avatarInput = document.getElementById('w3auAvatar');
+                if (avatarInput) { avatarInput.value = ''; }
+            }
+
+            function renumber() {
+                var rows = document.querySelectorAll('#w3auBody tr');
+                rows.forEach(function (row, index) { row.cells[1].textContent = String(index + 1); });
+                var shown = rows.length;
+                document.getElementById('w3auTableTitle').textContent = 'Authors (' + totalBase + ')';
+                document.getElementById('w3auShowing').innerHTML = 'Showing <strong>1</strong> to <strong>' + shown + '</strong> of <strong>' + totalBase + '</strong> entries';
+            }
+
+            function blankRow() {
+                var row = document.createElement('tr');
+                row.innerHTML = '<td><input type="checkbox" class="form-check-input w3au-row-check"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="text-center w3au-actions"><button type="button" class="btn btn-warning shadow btn-xs sharp me-1 w3au-view" title="View"><i class="icon-eye"></i></button><button type="button" class="btn btn-primary shadow btn-xs sharp me-1 w3au-edit" title="Edit"><i class="icon-pencil"></i></button><button type="button" class="btn btn-danger shadow btn-xs sharp w3au-delete" title="Delete"><i class="icon-trash-2"></i></button></td>';
+                return row;
+            }
+
+            document.getElementById('w3auBody').addEventListener('click', function (event) {
+                var button = event.target.closest('button');
+                if (!button) return;
+                var row = button.closest('tr');
+                if (button.classList.contains('w3au-view')) {
+                    activeRow = row;
+                    fillView(row);
+                    viewDrawer.show();
+                } else if (button.classList.contains('w3au-edit')) {
+                    activeRow = row;
+                    fillEdit(row);
+                    editDrawer.show();
+                }
+            });
+
+            document.getElementById('w3auAdd').addEventListener('click', function () {
+                activeRow = null;
+                fillEdit(null);
+                editDrawer.show();
+            });
+
+            document.getElementById('w3auViewEdit').addEventListener('click', function () {
+                viewDrawer.hide();
+                fillEdit(activeRow);
+                editDrawer.show();
+            });
+
+            document.getElementById('w3auBio').addEventListener('input', function () {
+                document.getElementById('w3auBioCount').textContent = this.value.length + ' / 500';
+            });
+
+            document.getElementById('w3auAvatar').addEventListener('change', function () {
+                var file = this.files && this.files[0];
+                var preview = document.getElementById('w3auAvatarPreview');
+                if (!file) return;
+                var reader = new FileReader();
+                reader.onload = function () { preview.innerHTML = '<img alt="" src="' + reader.result + '">'; };
+                reader.readAsDataURL(file);
+            });
+
+            document.getElementById('w3auSelectAll').addEventListener('change', function () {
+                var checked = this.checked;
+                document.querySelectorAll('.w3au-row-check').forEach(function (box) { box.checked = checked; });
+            });
+        })();
+    }
+
+function initW3appsAuthorVerification() {
+    if (!jQuery('#w3avSelectAll').length) { return; }
+        (function () {
+            var activeRow = null;
+            var viewEl = document.getElementById('w3avViewDrawer');
+            var editEl = document.getElementById('w3avEditDrawer');
+            var viewDrawer = viewEl ? new bootstrap.Offcanvas(viewEl) : null;
+            var editDrawer = editEl ? new bootstrap.Offcanvas(editEl) : null;
+
+            function rowData(row) {
+                return {
+                    name: row.getAttribute('data-name') || '',
+                    email: row.getAttribute('data-email') || '',
+                    company: row.getAttribute('data-company') || '',
+                    type: row.getAttribute('data-type') || 'Individual',
+                    verification: row.getAttribute('data-verification') || 'Pending',
+                    status: row.getAttribute('data-status') || 'Active',
+                    initials: row.getAttribute('data-initials') || '',
+                    color: row.getAttribute('data-color') || '#3b82f6',
+                    website: row.getAttribute('data-website') || '',
+                    bio: row.getAttribute('data-bio') || ''
+                };
+            }
+
+            function normEnum(value, fallback) {
+                return String(value || fallback).toLowerCase();
+            }
+
+            function authorTypeLabel(value) {
+                var key = normEnum(value, 'individual');
+                var labels = { individual: 'Individual', company: 'Company', w3cms: 'W3CMS' };
+                return labels[key] || value;
+            }
+
+            function verificationHtml(value) {
+                var v = normEnum(value, 'pending');
+                if (v === 'verified') return '<span class="w3av-ver w3av-ver--ok"><i class="fa-solid fa-circle-check"></i> Verified</span>';
+                if (v === 'rejected') return '<span class="w3av-ver w3av-ver--no"><i class="fa-solid fa-circle-xmark"></i> Rejected</span>';
+                return '<span class="w3av-ver w3av-ver--wait"><i class="icon-clock"></i> Pending</span>';
+            }
+
+            function statusHtml(value) {
+                return normEnum(value, 'active') === 'inactive'
+                    ? '<span class="badge bg-danger-subtle text-danger">Inactive</span>'
+                    : '<span class="badge bg-success-subtle text-success">Active</span>';
+            }
+
+            function typeHtml(value) {
+                var kind = normEnum(value, 'individual');
+                if (kind !== 'company' && kind !== 'w3cms') kind = 'individual';
+                return '<span class="badge w3av-type w3av-type--' + kind + '">' + authorTypeLabel(value) + '</span>';
+            }
+
+            function actionsHtml(verification) {
+                var view = '<button type="button" class="btn btn-warning shadow btn-xs sharp me-1 w3av-view" title="View"><i class="icon-eye"></i></button>';
+                var v = normEnum(verification, 'pending');
+                if (v === 'pending') {
+                    return view + '<button type="button" class="btn btn-success shadow btn-xs sharp me-1 w3av-approve" title="Approve"><i class="fa-solid fa-check"></i></button><button type="button" class="btn btn-danger shadow btn-xs sharp w3av-reject" title="Reject"><i class="fa-solid fa-xmark"></i></button>';
+                }
+                if (v === 'rejected') {
+                    return view + '<button type="button" class="btn btn-info shadow btn-xs sharp w3av-recheck" title="Request again"><i class="fa-solid fa-rotate-right"></i></button>';
+                }
+                return view + '<button type="button" class="btn btn-primary shadow btn-xs sharp w3av-edit" title="Edit"><i class="icon-pencil"></i></button>';
+            }
+
+            function paint(row) {
+                var data = rowData(row);
+                var cells = row.children;
+                cells[2].innerHTML = '<div class="w3av-person"><span class="w3av-avatar" style="background:' + data.color + '">' + data.initials + '</span><div><div class="fw-semibold">' + data.name + '</div><div class="small text-muted">' + data.email + '</div></div></div>';
+                cells[3].textContent = data.company;
+                cells[4].innerHTML = typeHtml(data.type);
+                cells[5].innerHTML = verificationHtml(data.verification);
+                cells[6].innerHTML = statusHtml(data.status);
+                cells[7].innerHTML = actionsHtml(data.verification);
+            }
+
+            function setSelect(id, value) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.value = value;
+                if (window.jQuery) jQuery(el).selectpicker('refresh');
+            }
+
+            function fillView(row) {
+                var data = rowData(row);
+                var avatar = document.getElementById('w3avViewAvatar');
+                avatar.textContent = data.initials;
+                avatar.style.background = data.color;
+                document.getElementById('w3avViewTitle').textContent = data.name;
+                document.getElementById('w3avViewEmail').textContent = data.email;
+                document.getElementById('w3avViewCompany').textContent = data.company || '—';
+                document.getElementById('w3avViewType').textContent = authorTypeLabel(data.type);
+                var verLabels = { pending: 'Pending', verified: 'Verified', rejected: 'Rejected' };
+                document.getElementById('w3avViewVerification').textContent = verLabels[normEnum(data.verification, 'pending')] || data.verification;
+                document.getElementById('w3avViewStatus').textContent = normEnum(data.status, 'active') === 'inactive' ? 'Inactive' : 'Active';
+                document.getElementById('w3avViewWebsite').textContent = data.website || '—';
+                document.getElementById('w3avViewBio').textContent = data.bio || '—';
+            }
+
+            function fillEdit(row) {
+                var data = rowData(row);
+                document.getElementById('w3avName').value = data.name;
+                document.getElementById('w3avEmail').value = data.email;
+                document.getElementById('w3avWebsite').value = data.website;
+                document.getElementById('w3avCompany').value = data.company;
+                document.getElementById('w3avBio').value = data.bio;
+                document.getElementById('w3avBioCount').textContent = data.bio.length + ' / 500';
+                var preview = document.getElementById('w3avAvatarPreview');
+                preview.innerHTML = '<i class="fa-solid fa-user"></i>';
+                document.getElementById('w3avAvatar').value = '';
+                setSelect('w3avType', data.type);
+                setSelect('w3avAccount', data.status);
+                setSelect('w3avVerification', data.verification);
+            }
+
+            function confirmAction(title, text, color, confirmText) {
+                if (!window.Swal) return Promise.resolve(true);
+                return Swal.fire({
+                    title: title,
+                    text: text,
+                    icon: 'warning',
+                    showCancelButton: true,
+                    confirmButtonText: confirmText,
+                    cancelButtonText: 'Cancel',
+                    confirmButtonColor: color,
+                    cancelButtonColor: '#94a3b8',
+                    reverseButtons: true
+                }).then(function (result) { return !!result.isConfirmed; });
+            }
+
+            function applyState(row, verification, status) {
+                if (verification) row.setAttribute('data-verification', verification);
+                if (status) row.setAttribute('data-status', status);
+                paint(row);
+            }
+
+            document.addEventListener('click', function (event) {
+                var viewBtn = event.target.closest('.w3av-view');
+                var editBtn = event.target.closest('.w3av-edit');
+                var approveBtn = event.target.closest('.w3av-approve');
+                var rejectBtn = event.target.closest('.w3av-reject');
+                var recheckBtn = event.target.closest('.w3av-recheck');
+                var row = event.target.closest('tr');
+                if (!row) return;
+                if (viewBtn) {
+                    activeRow = row;
+                    fillView(row);
+                    viewDrawer.show();
+                } else if (editBtn) {
+                    activeRow = row;
+                    fillEdit(row);
+                    editDrawer.show();
+                } else if (approveBtn) {
+                    confirmAction('Approve this author?', 'This will mark ' + (row.getAttribute('data-name') || 'this author') + ' as verified.', '#22c55e', 'Approve').then(function (ok) {
+                        if (ok) applyState(row, 'verified', 'active');
+                    });
+                } else if (rejectBtn) {
+                    confirmAction('Reject this author?', 'This will mark ' + (row.getAttribute('data-name') || 'this author') + ' as rejected.', '#ef4444', 'Reject').then(function (ok) {
+                        if (ok) applyState(row, 'rejected', 'inactive');
+                    });
+                } else if (recheckBtn) {
+                    applyState(row, 'pending', 'active');
+                }
+            });
+
+            document.getElementById('w3avViewEdit').addEventListener('click', function () {
+                if (!activeRow) return;
+                fillEdit(activeRow);
+                viewDrawer.hide();
+                editDrawer.show();
+            });
+
+            document.getElementById('w3avAvatar').addEventListener('change', function () {
+                var file = this.files && this.files[0];
+                var preview = document.getElementById('w3avAvatarPreview');
+                if (!file) {
+                    preview.innerHTML = '<i class="fa-solid fa-user"></i>';
+                    return;
+                }
+                var reader = new FileReader();
+                reader.onload = function () {
+                    preview.innerHTML = '<img alt="" src="' + reader.result + '">';
+                };
+                reader.readAsDataURL(file);
+            });
+
+            document.getElementById('w3avBio').addEventListener('input', function () {
+                document.getElementById('w3avBioCount').textContent = this.value.length + ' / 500';
+            });
+
+            document.getElementById('w3avSave').addEventListener('click', function () {
+                if (!activeRow) return;
+                var name = document.getElementById('w3avName').value.trim();
+                var email = document.getElementById('w3avEmail').value.trim();
+                if (!name || !email) return;
+                activeRow.setAttribute('data-name', name);
+                activeRow.setAttribute('data-email', email);
+                activeRow.setAttribute('data-website', document.getElementById('w3avWebsite').value.trim());
+                activeRow.setAttribute('data-company', document.getElementById('w3avCompany').value.trim());
+                activeRow.setAttribute('data-bio', document.getElementById('w3avBio').value.trim());
+                activeRow.setAttribute('data-type', document.getElementById('w3avType').value);
+                activeRow.setAttribute('data-status', document.getElementById('w3avAccount').value);
+                activeRow.setAttribute('data-verification', document.getElementById('w3avVerification').value);
+                var parts = name.split(/\s+/).filter(Boolean);
+                activeRow.setAttribute('data-initials', ((parts[0] || '').charAt(0) + (parts[1] || '').charAt(0)).toUpperCase());
+                paint(activeRow);
+                editDrawer.hide();
+            });
+
+            document.getElementById('w3avSelectAll').addEventListener('change', function () {
+                document.querySelectorAll('.w3av-row-check').forEach(function (box) { box.checked = this.checked; }, this);
+            });
+
+            document.getElementById('w3avApply').addEventListener('click', function () {
+                var action = document.getElementById('w3avBulk').value;
+                var rows = Array.prototype.filter.call(document.querySelectorAll('.w3av-row-check'), function (box) { return box.checked; }).map(function (box) { return box.closest('tr'); });
+                if (!action || !rows.length) {
+                    if (window.Swal) Swal.fire({ icon: 'info', title: 'Select authors', text: 'Choose a bulk action and at least one author.', confirmButtonColor: '#0176D3' });
+                    return;
+                }
+                function run() {
+                    rows.forEach(function (row) {
+                        if (action === 'approve') applyState(row, 'Verified', 'Active');
+                        else if (action === 'reject') applyState(row, 'Rejected', 'Inactive');
+                        else if (action === 'pending') applyState(row, 'Pending', row.getAttribute('data-status'));
+                        else if (action === 'active') applyState(row, null, 'Active');
+                        else if (action === 'inactive') applyState(row, null, 'Inactive');
+                    });
+                }
+                if (action === 'approve' || action === 'reject') {
+                    confirmAction(
+                        action === 'approve' ? 'Approve selected authors?' : 'Reject selected authors?',
+                        rows.length + ' author' + (rows.length === 1 ? '' : 's') + ' will be updated.',
+                        action === 'approve' ? '#22c55e' : '#ef4444',
+                        action === 'approve' ? 'Approve' : 'Reject'
+                    ).then(function (ok) { if (ok) run(); });
+                    return;
+                }
+                run();
+            });
+        })();
+    }
+
+function initW3appsCategories() {
+    if (!jQuery('#w3catTreeBody').length) { return; }
+        (function ($) {
+            'use strict';
+            var drawerEl = document.getElementById('w3appsCategoryDrawer');
+            var titleText = document.getElementById('w3appsCategoryDrawerTitleText');
+            var subText = document.getElementById('w3appsCategoryDrawerSubText');
+            var descField = document.getElementById('w3catDescription');
+            var descCount = document.getElementById('w3catDescCount');
+            if (!drawerEl) return;
+
+            function initCategoryDrawerSelects() {
+                $(drawerEl).find('.w3cat-drawer-select').each(function () {
+                    var $sel = $(this);
+                    if ($sel.data('selectpicker')) {
+                        $sel.selectpicker('refresh');
+                    } else {
+                        $sel.selectpicker();
+                    }
+                });
+            }
+
+            $(drawerEl).on('shown.bs.offcanvas', initCategoryDrawerSelects);
+
+            if (descField && descCount) {
+                descField.addEventListener('input', function () {
+                    descCount.textContent = descField.value.length + ' / 500';
+                });
+            }
+
+            var iconBtn = document.getElementById('w3catIconChooseBtn');
+            var iconFile = document.getElementById('w3catIconFile');
+            if (iconBtn && iconFile) {
+                iconBtn.addEventListener('click', function () { iconFile.click(); });
+            }
+
+            var form = document.getElementById('w3catDrawerForm');
+            function setCategoryFormMode(categoryId) {
+                if (!form) return;
+                var storeAction = form.getAttribute('data-store-action') || form.action;
+                var updateTpl = form.getAttribute('data-update-action') || '';
+                var methodInput = form.querySelector('input[name="_method"]');
+                if (categoryId && updateTpl) {
+                    form.action = updateTpl.replace('__ID__', categoryId);
+                    if (!methodInput) {
+                        methodInput = document.createElement('input');
+                        methodInput.type = 'hidden';
+                        methodInput.name = '_method';
+                        form.appendChild(methodInput);
+                    }
+                    methodInput.value = 'PUT';
+                } else {
+                    form.action = storeAction;
+                    if (methodInput) methodInput.remove();
+                }
+            }
+
+            function setSelectField(id, value) {
+                var el = document.getElementById(id);
+                if (!el) return;
+                el.value = value || '';
+                if (window.jQuery && jQuery.fn.selectpicker) {
+                    jQuery(el).selectpicker('val', value || '');
+                    jQuery(el).selectpicker('refresh');
+                }
+            }
+
+            function fillCategoryForm(btn) {
+                var isEdit = btn && btn.classList.contains('w3cat-edit');
+                setCategoryFormMode(isEdit ? btn.getAttribute('data-category-id') : null);
+                if (titleText) {
+                    titleText.textContent = isEdit ? 'Edit Category' : 'Add Category';
+                }
+                if (subText) {
+                    subText.textContent = isEdit
+                        ? 'Update category details used across the W3Apps marketplace.'
+                        : 'Create a new category for organizing W3Apps in the marketplace.';
+                }
+                if (!isEdit) {
+                    setSelectField('w3catParentId', '');
+                    document.getElementById('w3catCode').value = '';
+                    document.getElementById('w3catSortOrder').value = '0';
+                    document.getElementById('w3catTitle').value = '';
+                    document.getElementById('w3catSlug').value = '';
+                    setSelectField('w3catScope', 'ALL');
+                    if (descField) descField.value = '';
+                    setSelectField('w3catStatus', 'active');
+                } else {
+                    setSelectField('w3catParentId', btn.getAttribute('data-parent-id') || '');
+                    document.getElementById('w3catCode').value = btn.getAttribute('data-code') || '';
+                    document.getElementById('w3catSortOrder').value = btn.getAttribute('data-sort-order') || '0';
+                    document.getElementById('w3catTitle').value = btn.getAttribute('data-title') || '';
+                    document.getElementById('w3catSlug').value = btn.getAttribute('data-slug') || '';
+                    setSelectField('w3catScope', btn.getAttribute('data-scope') || 'ALL');
+                    if (descField) descField.value = btn.getAttribute('data-description') || '';
+                    setSelectField('w3catStatus', btn.getAttribute('data-status') || 'active');
+                }
+                if (descField && descCount) {
+                    descCount.textContent = (descField.value || '').length + ' / 500';
+                }
+            }
+
+            document.querySelectorAll('.w3cat-add').forEach(function (btn) {
+                btn.addEventListener('click', function () { fillCategoryForm(null); });
+            });
+
+            var treeBody = document.getElementById('w3catTreeBody');
+            if (treeBody) {
+                treeBody.addEventListener('click', function (event) {
+                    var editBtn = event.target.closest('.w3cat-edit');
+                    if (editBtn) fillCategoryForm(editBtn);
+                });
+            }
+
+            if (form) {
+                form.addEventListener('submit', function () {
+                    form.querySelectorAll('.w3cat-drawer-select').forEach(function (el) {
+                        if (window.jQuery && jQuery.fn.selectpicker && jQuery(el).data('selectpicker')) {
+                            var val = jQuery(el).selectpicker('val');
+                            el.value = Array.isArray(val) ? (val[0] || '') : (val || el.value);
+                        }
+                    });
+                });
+            }
+        })(jQuery);
+
+        (function () {
+            'use strict';
+            var body = document.getElementById('w3catTreeBody');
+            if (!body) return;
+
+            function rowDepth(tr) {
+                return Number(tr.getAttribute('data-depth') || 0);
+            }
+
+            function isLastSiblingAtDepth(rows, index, depth) {
+                var j;
+                for (j = index + 1; j < rows.length; j++) {
+                    var d = rowDepth(rows[j]);
+                    if (d < depth) {
+                        return true;
+                    }
+                    if (d === depth) {
+                        return false;
+                    }
+                }
+                return true;
+            }
+
+            function renderTreeGuides() {
+                var rows = Array.prototype.slice.call(body.querySelectorAll('tr.w3cat-tree-row'));
+                var ancestorStack = [];
+
+                rows.forEach(function (row, index) {
+                    var depth = rowDepth(row);
+                    var inner = row.querySelector('.w3cat-tree-title-inner');
+
+                    if (depth === 0) {
+                        ancestorStack.length = 0;
+                        return;
+                    }
+                    if (!inner) {
+                        return;
+                    }
+
+                    while (ancestorStack.length && ancestorStack[ancestorStack.length - 1].depth >= depth) {
+                        ancestorStack.pop();
+                    }
+
+                    var isLast = isLastSiblingAtDepth(rows, index, depth);
+
+                    var glyphsEl = inner.querySelector('.w3cat-tree-glyphs');
+                    if (!glyphsEl) {
+                        glyphsEl = document.createElement('span');
+                        glyphsEl.className = 'w3cat-tree-glyphs';
+                        glyphsEl.setAttribute('aria-hidden', 'true');
+                        inner.insertBefore(glyphsEl, inner.firstChild);
+                    }
+                    glyphsEl.innerHTML = '';
+
+                    ancestorStack.forEach(function (ancestor) {
+                        var lane = document.createElement('span');
+                        lane.className = 'w3cat-tree-glyph' + (ancestor.isLast ? ' w3cat-tree-glyph--blank' : ' w3cat-tree-glyph--v');
+                        glyphsEl.appendChild(lane);
+                    });
+
+                    var join = document.createElement('span');
+                    join.className = 'w3cat-tree-glyph w3cat-tree-glyph--' + (isLast ? 'corner' : 'tee');
+                    glyphsEl.appendChild(join);
+
+                    if (!inner.querySelector('[data-tree-toggle]')) {
+                        var folder = inner.querySelector('.icon-folder');
+                        var spacer = inner.querySelector('.w3cat-tree-toggle-spacer');
+                        if (!spacer && folder) {
+                            spacer = document.createElement('span');
+                            spacer.className = 'w3cat-tree-toggle-spacer';
+                            spacer.setAttribute('aria-hidden', 'true');
+                            inner.insertBefore(spacer, folder);
+                        }
+                    }
+
+                    ancestorStack.push({ depth: depth, isLast: isLast });
+                });
+            }
+
+            renderTreeGuides();
+
+            function setToggleIcon(btn, open) {
+                var icon = btn.querySelector('i');
+                if (icon) {
+                    icon.className = open ? 'icon-arrow-down' : 'icon-arrow-right';
+                }
+            }
+
+            function directChildren(parentId) {
+                return body.querySelectorAll('tr[data-parent-id="' + parentId + '"]');
+            }
+
+            function setBranchVisible(parentId, visible) {
+                directChildren(parentId).forEach(function (row) {
+                    row.classList.toggle('d-none', !visible);
+                    var nestedId = row.getAttribute('data-cat-id');
+                    if (!visible && nestedId) {
+                        var nestedToggle = row.querySelector('[data-tree-toggle]');
+                        if (nestedToggle) {
+                            nestedToggle.setAttribute('aria-expanded', 'false');
+                            setToggleIcon(nestedToggle, false);
+                            row.setAttribute('data-tree-expanded', 'false');
+                        }
+                        setBranchVisible(nestedId, false);
+                    }
+                });
+            }
+
+            body.addEventListener('click', function (event) {
+                var btn = event.target.closest('[data-tree-toggle]');
+                if (!btn || !body.contains(btn)) return;
+                var row = btn.closest('tr');
+                var parentId = row && row.getAttribute('data-cat-id');
+                if (!parentId) return;
+                var open = btn.getAttribute('aria-expanded') !== 'true';
+                btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+                row.setAttribute('data-tree-expanded', open ? 'true' : 'false');
+                setToggleIcon(btn, open);
+                setBranchVisible(parentId, open);
+            });
+        })();
+    }
+
+function initW3appsThemePresets() {
+    if (!jQuery('#w3tpDrawer').length) { return; }
+        (function () {
+            'use strict';
+            var drawerEl = document.getElementById('w3tpDrawer');
+            if (!drawerEl || typeof bootstrap === 'undefined') return;
+
+            var titleText = document.getElementById('w3tpDrawerTitleText');
+            var subText = document.getElementById('w3tpDrawerSubText');
+            var heroIco = drawerEl.querySelector('.w3tp-drawer-hero-ico i');
+            var fields = {
+                w3app: document.getElementById('w3tpW3app'),
+                title: document.getElementById('w3tpTitle'),
+                sort: document.getElementById('w3tpSortOrder'),
+                status: document.getElementById('w3tpStatus'),
+                demo: document.getElementById('w3tpDemo')
+            };
+            var previewFile = document.getElementById('w3tpPreviewFile');
+            var xmlFile = document.getElementById('w3tpXmlFile');
+            var previewDrop = document.getElementById('w3tpPreviewDrop');
+            var xmlDrop = document.getElementById('w3tpXmlDrop');
+          var activeRow = null;
+
+            function setSelectValue(el, value) {
+                if (!el) return;
+                el.value = value || '';
+                if (window.jQuery && jQuery.fn.selectpicker) {
+                    jQuery(el).selectpicker('val', value || '');
+                    jQuery(el).selectpicker('refresh');
+                }
+            }
+
+            function refreshDrawerSelects() {
+                if (window.jQuery && jQuery.fn.selectpicker) {
+                    jQuery(drawerEl).find('.w3tp-drawer-select').selectpicker('refresh');
+                }
+            }
+
+            function resetFiles() {
+                if (previewFile) previewFile.value = '';
+                if (xmlFile) xmlFile.value = '';
+                var previewName = document.getElementById('w3tpPreviewName');
+                var xmlName = document.getElementById('w3tpXmlName');
+                if (previewName) previewName.classList.add('d-none');
+                if (xmlName) xmlName.classList.add('d-none');
+            }
+
+            function configureForm(presetId) {
+                var form = document.getElementById('w3tpDrawerForm');
+                if (!form) return;
+                var storeAction = form.getAttribute('data-store-action') || form.action;
+                var updateTpl = form.getAttribute('data-update-action') || '';
+                var methodInput = form.querySelector('input[name="_method"]');
+                var w3appField = fields.w3app;
+                if (presetId && updateTpl) {
+                    form.action = updateTpl.replace('__ID__', presetId);
+                    if (!methodInput) {
+                        methodInput = document.createElement('input');
+                        methodInput.type = 'hidden';
+                        methodInput.name = '_method';
+                        form.appendChild(methodInput);
+                    }
+                    methodInput.value = 'PUT';
+                    if (w3appField) w3appField.disabled = true;
+                } else {
+                    form.action = storeAction;
+                    if (methodInput) methodInput.remove();
+                    if (w3appField) w3appField.disabled = false;
+                }
+            }
+
+            function openAdd() {
+                activeRow = null;
+                configureForm(null);
+                titleText.textContent = 'Add Theme Preset';
+                subText.textContent = 'Create a new design preset for an existing Theme.';
+                if (heroIco) heroIco.className = 'fa-solid fa-plus';
+                fields.w3app.value = '';
+                fields.title.value = '';
+                fields.sort.value = '1';
+                setSelectValue(fields.status, 'active');
+                fields.demo.value = '';
+                resetFiles();
+                refreshDrawerSelects();
+            }
+
+            function openEdit(row) {
+                activeRow = row;
+                configureForm(row.getAttribute('data-preset-id') || '');
+                titleText.textContent = 'Edit Theme Preset';
+                subText.textContent = 'Update design preset details for this Theme.';
+                if (heroIco) heroIco.className = 'icon-pencil';
+                setSelectValue(fields.w3app, row.getAttribute('data-w3app-id') || '');
+                fields.title.value = row.getAttribute('data-title') || '';
+                fields.sort.value = row.getAttribute('data-sort-order') || '1';
+                setSelectValue(fields.status, row.getAttribute('data-status') || 'active');
+                fields.demo.value = row.getAttribute('data-demo') || '';
+                resetFiles();
+                refreshDrawerSelects();
+            }
+
+            function wireDrop(drop, input, nameEl) {
+                if (!drop || !input) return;
+                drop.addEventListener('click', function () { input.click(); });
+                drop.addEventListener('keydown', function (e) {
+                    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+                });
+                input.addEventListener('change', function () {
+                    var file = input.files && input.files[0];
+                    if (!file || !nameEl) return;
+                    nameEl.textContent = file.name;
+                    nameEl.classList.remove('d-none');
+                });
+            }
+
+            wireDrop(previewDrop, previewFile, document.getElementById('w3tpPreviewName'));
+            wireDrop(xmlDrop, xmlFile, document.getElementById('w3tpXmlName'));
+
+            document.getElementById('w3tpAdd').addEventListener('click', openAdd);
+
+            document.querySelectorAll('.w3tp-edit').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var row = btn.closest('tr');
+                    if (row) openEdit(row);
+                });
+            });
+
+            drawerEl.addEventListener('shown.bs.offcanvas', function () {
+                refreshDrawerSelects();
+            });
+
+            var presetForm = document.getElementById('w3tpDrawerForm');
+            if (presetForm) {
+                presetForm.addEventListener('submit', function () {
+                    presetForm.querySelectorAll('.w3tp-drawer-select').forEach(function (el) {
+                        if (window.jQuery && jQuery.fn.selectpicker && jQuery(el).data('selectpicker')) {
+                            var val = jQuery(el).selectpicker('val');
+                            el.value = Array.isArray(val) ? (val[0] || '') : (val || el.value);
+                        }
+                        if (el.disabled) {
+                            el.disabled = false;
+                        }
+                    });
+                });
+            }
+        })();
+    }
+
+function initW3appsAssets() {
+    if (!jQuery('#w3appsAssetDrawer').length) { return; }
+        (function ($) {
+            'use strict';
+            $(function () {
+                var $drawer = $('#w3appsAssetDrawer');
+                function initAssetDrawerSelects() {
+                    $drawer.find('.image-select').each(function () {
+                        var $sel = $(this);
+                        $sel.find('option').each(function () {
+                            var $opt = $(this);
+                            var thumb = $opt.attr('data-thumbnail');
+                            if (thumb) {
+                                $opt.attr('data-content', "<span class='w3asset-w3app-opt'><img src='" + thumb + "' alt='' /> " + $opt.text() + "</span>");
+                            }
+                        });
+                        if ($sel.data('selectpicker')) {
+                            $sel.selectpicker('refresh');
+                        } else {
+                            $sel.selectpicker();
+                        }
+                    });
+                    $drawer.find('.w3asset-drawer-select').not('.image-select').each(function () {
+                        var $sel = $(this);
+                        if ($sel.data('selectpicker')) {
+                            $sel.selectpicker('refresh');
+                        } else if (!$sel.data('selectpicker')) {
+                            $sel.selectpicker();
+                        }
+                    });
+                }
+                function initAssetDrawer() {
+                    initAssetDrawerSelects();
+                }
+                $drawer.on('shown.bs.offcanvas', initAssetDrawer);
+                if ($drawer.hasClass('show')) {
+                    initAssetDrawer();
+                }
+            });
+        })(jQuery);
+
+        (function () {
+            'use strict';
+            if (typeof Dropzone === 'undefined') {
+                return;
+            }
+            Dropzone.autoDiscover = false;
+            var dropEl = document.getElementById('w3assetAssetDrop');
+            if (!dropEl || dropEl.dropzone) {
+                return;
+            }
+            var fileInput = document.getElementById('w3assetFileInput');
+            new Dropzone(dropEl, {
+                url: '#',
+                autoProcessQueue: false,
+                maxFiles: 1,
+                maxFilesize: 500,
+                clickable: true,
+                acceptedFiles: '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.svg,.mp4,.zip',
+                dictDefaultMessage: '',
+                init: function () {
+                    var dz = this;
+                    dz.on('addedfile', function (file) {
+                        if (dz.files.length > 1) {
+                            dz.removeFile(dz.files[0]);
+                        }
+                        if (fileInput && typeof DataTransfer !== 'undefined') {
+                            try {
+                                var dt = new DataTransfer();
+                                dt.items.add(file);
+                                fileInput.files = dt.files;
+                            } catch (err) { /* ignore */ }
+                        }
+                    });
+                    dz.on('removedfile', function () {
+                        if (fileInput) fileInput.value = '';
+                    });
+                }
+            });
+        })();
+    }
+
+function initW3appsVersionForm() {
+    if (!jQuery('#w3verPkgDrop').length) { return; }
+        'use strict';
+        (function () {
+            var notes = document.getElementById('w3verNotesArea');
+            var notesCount = document.getElementById('w3verNotesCount');
+            var form = document.getElementById('w3verForm');
+            var hiddenNotes = document.getElementById('fReleaseNotes');
+            if (form && hiddenNotes && notes) {
+                form.addEventListener('submit', function () {
+                    hiddenNotes.value = notes.innerHTML;
+                });
+            }
+            function refreshNotesCount() {
+                if (!notes || !notesCount) { return; }
+                var len = (notes.innerText || '').trim().length;
+                notesCount.textContent = String(len);
+            }
+            if (notes) {
+                notes.addEventListener('input', refreshNotesCount);
+                refreshNotesCount();
+            }
+            document.querySelectorAll('.w3ver-form-page .w3a-ed-btn[data-cmd]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    if (!notes) { return; }
+                    var cmd = btn.getAttribute('data-cmd');
+                    var val = btn.getAttribute('data-val');
+                    notes.focus();
+                    if (cmd === 'createLink') {
+                        var href = window.prompt('Enter URL:', 'https://');
+                        if (href) { document.execCommand('createLink', false, href); }
+                    } else if (cmd === 'formatBlock' && val) {
+                        document.execCommand('formatBlock', false, val);
+                    } else if (cmd) {
+                        document.execCommand(cmd, false, null);
+                    }
+                    refreshNotesCount();
+                });
+            });
+            var fmt = document.getElementById('w3verEdFmt');
+            if (fmt && notes) {
+                fmt.addEventListener('change', function () {
+                    notes.focus();
+                    document.execCommand('formatBlock', false, fmt.value);
+                });
+            }
+            var fullBtn = document.querySelector('.w3ver-form-page .w3a-ed-full');
+            if (fullBtn && notes) {
+                fullBtn.addEventListener('click', function () {
+                    notes.classList.toggle('is-full');
+                    fullBtn.innerHTML = notes.classList.contains('is-full')
+                        ? '<i class="fa-solid fa-compress"></i>'
+                        : '<i class="fa-solid fa-expand"></i>';
+                });
+            }
+            if (typeof Dropzone !== 'undefined') {
+                Dropzone.autoDiscover = false;
+                var dropEl = document.getElementById('w3verPkgDrop');
+                if (dropEl && !dropEl.dropzone) {
+                    new Dropzone(dropEl, {
+                        url: '#',
+                        autoProcessQueue: false,
+                        acceptedFiles: '.zip,application/zip',
+                        maxFiles: 1,
+                        maxFilesize: 500,
+                        clickable: true,
+                        dictDefaultMessage: ''
+                    });
+                }
+            }
+        })();
+    }
+
+function initW3appsDashboard() {
+    if (!jQuery('#FilterW3appsDashboardForm').length) { return; }
+        (function ($) {
+            'use strict';
+
+            function toggleW3dashFilterRange(val) {
+                var $wrap = $('#W3appsDashboardFilterRange');
+                if (!$wrap.length) {
+                    return;
+                }
+                if (val === 'range') {
+                    $wrap.show();
+                    initW3dashDateRangePicker();
+                    if (window.w3appsRefreshSelects) {
+                        window.w3appsRefreshSelects($('#FilterW3appsDashboardForm'));
+                    }
+                } else {
+                    $wrap.hide();
+                }
+            }
+
+            function initW3dashDateRangePicker() {
+                var $input = $('#W3appsDashboardDateRange');
+                if (!$input.length || $input.data('daterangepicker')) {
+                    return;
+                }
+                var fromVal = $('#W3appsDashboardFrom').val();
+                var toVal = $('#W3appsDashboardTo').val();
+                var start = fromVal ? moment(fromVal, 'YYYY-MM-DD') : moment().subtract(6, 'days');
+                var end = toVal ? moment(toVal, 'YYYY-MM-DD') : moment();
+                $input.daterangepicker({
+                    startDate: start,
+                    endDate: end,
+                    opens: 'left',
+                    locale: { format: 'MMM D, YYYY', separator: ' - ' }
+                }, function (s, e) {
+                    $('#W3appsDashboardFrom').val(s.format('YYYY-MM-DD'));
+                    $('#W3appsDashboardTo').val(e.format('YYYY-MM-DD'));
+                });
+                $('#W3appsDashboardFrom').val(start.format('YYYY-MM-DD'));
+                $('#W3appsDashboardTo').val(end.format('YYYY-MM-DD'));
+                $input.val(start.format('MMM D, YYYY') + ' - ' + end.format('MMM D, YYYY'));
+            }
+
+            $(function () {
+                var $sel = $('#W3appsDashboardFilterSelect');
+                toggleW3dashFilterRange($sel.val());
+                initW3dashDateRangePicker();
+
+                $sel.on('changed.bs.select', function () {
+                    toggleW3dashFilterRange($(this).val());
+                });
+                $sel.on('change', function () {
+                    toggleW3dashFilterRange($(this).val());
+                });
+
+            });
+        })(jQuery);
+
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof ApexCharts === 'undefined') {
+                return;
+            }
+            var cfg = (window.w3appsReadPageConfig() || {}).dashboardChart || {};
+            function donutSize(sel) {
+                var box = document.querySelector(sel);
+                if (!box) return 220;
+                var w = box.clientWidth || 220;
+                var h = box.clientHeight || 0;
+                if (h < 40) h = 200;
+                return Math.max(180, Math.round(Math.min(w, h) - 4));
+            }
+            function donutOpts(size, series, labels, colors, totalText) {
+                if (!series.length) {
+                    return null;
+                }
+                return {
+                    chart: { type: 'donut', height: size, width: size, parentHeightOffset: 0, fontFamily: 'inherit' },
+                    series: series, labels: labels, colors: colors,
+                    legend: { show: false },
+                    dataLabels: { enabled: false },
+                    stroke: { width: 3, colors: ['#fff'] },
+                    plotOptions: { pie: { expandOnClick: false, donut: { size: '70%', labels: {
+                        show: true,
+                        name: { show: true, fontSize: '12px', color: '#94a3b8', offsetY: 16 },
+                        value: { show: true, fontSize: '22px', fontWeight: 700, color: '#1e293b', offsetY: -8 },
+                        total: { show: true, showAlways: true, label: 'Total', fontSize: '12px', fontWeight: 500, color: '#94a3b8', formatter: function () { return String(totalText); } }
+                    } } } }
+                };
+            }
+            var dl = cfg.downloads || {};
+            if (document.getElementById('chart-downloads') && (dl.categories || []).length) {
+                new ApexCharts(document.getElementById('chart-downloads'), {
+                    chart: { type: 'line', height: 300, toolbar: { show: false } },
+                    stroke: { width: [3, 3, 3], curve: 'smooth' },
+                    colors: ['#316AFF', '#9333EA', '#F59E0B'],
+                    series: [
+                        { name: 'Modules', data: dl.modules || [] },
+                        { name: 'Website Themes', data: dl.websiteThemes || [] },
+                        { name: 'Admin Themes', data: dl.adminThemes || [] }
+                    ],
+                    xaxis: { categories: dl.categories || [] },
+                    legend: { position: 'bottom', horizontalAlign: 'center', fontSize: '12px', markers: { width: 8, height: 8, radius: 12 } }
+                }).render();
+            }
+            var gr = cfg.growth || {};
+            if (document.getElementById('chart-growth') && (gr.categories || []).length) {
+                new ApexCharts(document.getElementById('chart-growth'), {
+                    chart: { type: 'bar', height: 280, toolbar: { show: false }, stacked: true },
+                    series: [
+                        { name: 'Modules', data: gr.modules || [] },
+                        { name: 'Website Themes', data: gr.websiteThemes || [] },
+                        { name: 'Admin Themes', data: gr.adminThemes || [] }
+                    ],
+                    xaxis: { categories: gr.categories || [] },
+                    colors: ['#316AFF', '#9333EA', '#F59E0B']
+                }).render();
+            }
+            requestAnimationFrame(function () {
+                var plat = cfg.platform || {};
+                var platOpts = donutOpts(donutSize('.w3dash-platform-chart'), plat.series || [], plat.labels || [], ['#316AFF', '#22c55e', '#f59e0b', '#9333EA', '#94a3b8'], plat.total || 0);
+                if (document.getElementById('chart-platform') && platOpts) {
+                    new ApexCharts(document.getElementById('chart-platform'), platOpts).render();
+                }
+                var stat = cfg.status || {};
+                var statOpts = donutOpts(donutSize('.w3dash-status-chart'), stat.series || [], stat.labels || [], ['#22c55e', '#316AFF', '#f59e0b', '#94a3b8'], stat.total || 0);
+                if (document.getElementById('chart-status') && statOpts) {
+                    new ApexCharts(document.getElementById('chart-status'), statOpts).render();
+                }
+            });
+        });
+    }
+
+function initW3appsDownloadAnalytics() {
+    if (!jQuery('#FilterW3daForm').length) { return; }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        if (typeof ApexCharts === 'undefined') {
+            return;
+        }
+        var cfg = (window.w3appsReadPageConfig() || {}).downloadChart || {};
+        var trendCats = (cfg.categories || []).map(function (d) {
+            if (typeof moment !== 'undefined') {
+                return moment(d, 'YYYY-MM-DD').format('MMM D');
+            }
+            return String(d);
+        });
+        var trendDownloads = cfg.downloads || [];
+        var trendUnique = cfg.uniqueDownloaders || [];
+        var trendEl = document.getElementById('chart-dl-trend');
+        var trendChart = null;
+
+        function ymax(data) {
+            var max = 0;
+            (data || []).forEach(function (n) { max = Math.max(max, Number(n) || 0); });
+            if (max <= 0) {
+                return 5;
+            }
+            var step = max <= 10 ? 2 : Math.pow(10, Math.floor(Math.log10(max)));
+            return Math.ceil((max * 1.15) / step) * step;
+        }
+
+        function buildTrendOptions(seriesName, data) {
+            return {
+                chart: { type: 'area', height: 320, toolbar: { show: false }, fontFamily: 'inherit', zoom: { enabled: false } },
+                colors: ['#316AFF'],
+                stroke: { curve: 'smooth', width: 3 },
+                fill: {
+                    type: 'gradient',
+                    gradient: { shadeIntensity: 1, opacityFrom: 0.42, opacityTo: 0.03, stops: [0, 85, 100] }
+                },
+                series: [{ name: seriesName, data: data }],
+                dataLabels: { enabled: false },
+                markers: {
+                    size: trendCats.length <= 1 ? 6 : 4,
+                    strokeWidth: 2,
+                    strokeColors: '#fff',
+                    colors: ['#316AFF'],
+                    hover: { size: 5 }
+                },
+                noData: { text: 'No downloads in this period', align: 'center' },
+                xaxis: {
+                    categories: trendCats,
+                    axisBorder: { show: false },
+                    axisTicks: { show: false },
+                    tickPlacement: 'on',
+                    labels: {
+                        style: { colors: '#94a3b8', fontSize: '10px' },
+                        hideOverlappingLabels: true,
+                        showDuplicates: false
+                    }
+                },
+                yaxis: {
+                    min: 0,
+                    max: ymax(data),
+                    labels: { style: { colors: '#94a3b8', fontSize: '11px' } }
+                },
+                grid: {
+                    borderColor: '#eef2f6',
+                    strokeDashArray: 4,
+                    padding: { left: 12, right: 12, top: 0, bottom: 0 }
+                },
+                tooltip: { theme: 'light', x: { show: true } }
+            };
+        }
+
+        var dlTrend = document.getElementById('w3daTrendDownloads');
+        var unTrend = document.getElementById('w3daTrendUnique');
+        if (trendEl) {
+            trendChart = new ApexCharts(trendEl, buildTrendOptions('Downloads', trendDownloads));
+            trendChart.render();
+            if (dlTrend) {
+                dlTrend.addEventListener('change', function () {
+                    if (this.checked && trendChart) {
+                        trendChart.updateOptions({ yaxis: { min: 0, max: ymax(trendDownloads) } });
+                        trendChart.updateSeries([{ name: 'Downloads', data: trendDownloads }]);
+                    }
+                });
+            }
+            if (unTrend) {
+                unTrend.addEventListener('change', function () {
+                    if (this.checked && trendChart) {
+                        trendChart.updateOptions({ yaxis: { min: 0, max: ymax(trendUnique) } });
+                        trendChart.updateSeries([{ name: 'Unique Downloaders', data: trendUnique }]);
+                    }
+                });
+            }
+        }
+
+        var byType = cfg.byW3appType || {};
+        var typeSeries = byType.series || [];
+        if (document.getElementById('chart-dl-type') && typeSeries.length) {
+            var typeBox = document.querySelector('.w3da-type-chart');
+            var typeW = typeBox ? (typeBox.clientWidth || 220) : 220;
+            var typeH = typeBox ? (typeBox.clientHeight || typeW) : 220;
+            var typeSize = Math.max(180, Math.round(Math.min(typeW, typeH)));
+            var typeTotal = String(byType.total != null ? byType.total : typeSeries.reduce(function (a, b) { return a + b; }, 0));
+            new ApexCharts(document.getElementById('chart-dl-type'), {
+                chart: { type: 'donut', height: typeSize, width: typeSize, fontFamily: 'inherit' },
+                series: typeSeries,
+                labels: byType.labels || [],
+                colors: byType.colors || ['#316AFF', '#F59E0B', '#22c55e'],
+                legend: { show: false },
+                dataLabels: { enabled: false },
+                stroke: { width: 3, colors: ['#fff'] },
+                plotOptions: {
+                    pie: {
+                        expandOnClick: false,
+                        donut: {
+                            size: '70%',
+                            labels: {
+                                show: true,
+                                name: { show: false },
+                                value: { show: false },
+                                total: {
+                                    show: true,
+                                    showAlways: true,
+                                    label: 'Downloads',
+                                    fontSize: '12px',
+                                    fontWeight: 500,
+                                    color: '#94a3b8',
+                                    formatter: function () { return typeTotal; }
+                                }
+                            }
+                        }
+                    }
+                },
+                states: { hover: { filter: { type: 'none' } }, active: { filter: { type: 'none' } } }
+            }).render();
+        }
+    });
+}
+
+function initW3appsSubmissionsDashboard() {
+    if (!jQuery('#FilterW3revForm').length) { return; }
+        (function ($) {
+            'use strict';
+
+            function toggleW3revFilterRange(val) {
+                var $wrap = $('#W3revFilterRange');
+                if (!$wrap.length) {
+                    return;
+                }
+                if (val === 'range') {
+                    $wrap.show();
+                    initW3revDateRangePicker();
+                    if (window.w3appsRefreshSelects) {
+                        window.w3appsRefreshSelects($('#FilterW3revForm'));
+                    }
+                } else {
+                    $wrap.hide();
+                }
+            }
+
+            function initW3revDateRangePicker() {
+                var $input = $('#W3revDateRange');
+                if (!$input.length || $input.data('daterangepicker')) {
+                    return;
+                }
+                var fromVal = $('#W3revFrom').val();
+                var toVal = $('#W3revTo').val();
+                var start = fromVal ? moment(fromVal, 'YYYY-MM-DD') : moment().subtract(6, 'days');
+                var end = toVal ? moment(toVal, 'YYYY-MM-DD') : moment();
+                $input.daterangepicker({
+                    startDate: start,
+                    endDate: end,
+                    opens: 'left',
+                    locale: { format: 'MMM D, YYYY', separator: ' - ' }
+                }, function (s, e) {
+                    $('#W3revFrom').val(s.format('YYYY-MM-DD'));
+                    $('#W3revTo').val(e.format('YYYY-MM-DD'));
+                });
+                $('#W3revFrom').val(start.format('YYYY-MM-DD'));
+                $('#W3revTo').val(end.format('YYYY-MM-DD'));
+                $input.val(start.format('MMM D, YYYY') + ' - ' + end.format('MMM D, YYYY'));
+            }
+
+            $(function () {
+                var $sel = $('#W3revFilterSelect');
+                toggleW3revFilterRange($sel.val());
+                initW3revDateRangePicker();
+                $sel.on('changed.bs.select change', function () {
+                    toggleW3revFilterRange($(this).val());
+                });
+            });
+        })(jQuery);
+
+        document.addEventListener('DOMContentLoaded', function () {
+            if (typeof ApexCharts === 'undefined') {
+                return;
+            }
+
+            var subCfg = (window.w3appsReadPageConfig() || {}).submissionChart || {};
+            var trendCfg = subCfg.trend || {};
+            var trendCats = trendCfg.categories || [];
+            var trendSubmitted = trendCfg.submitted || [];
+            var trendApproved = trendCfg.approved || [];
+            var trendRejected = trendCfg.rejected || [];
+
+            if (document.getElementById('chart-review-trend') && trendCats.length) {
+                new ApexCharts(document.getElementById('chart-review-trend'), {
+                    chart: { type: 'line', height: 300, toolbar: { show: false }, fontFamily: 'inherit', zoom: { enabled: false } },
+                    stroke: { curve: 'smooth', width: 3 },
+                    colors: ['#316AFF', '#22c55e', '#ef4444'],
+                    series: [
+                        { name: 'Submitted', data: trendSubmitted },
+                        { name: 'Approved', data: trendApproved },
+                        { name: 'Rejected', data: trendRejected }
+                    ],
+                    markers: { size: 5, strokeWidth: 2, strokeColors: '#fff', hover: { size: 6 } },
+                    xaxis: {
+                        categories: trendCats,
+                        axisBorder: { show: false },
+                        axisTicks: { show: false },
+                        labels: { style: { colors: '#94a3b8', fontSize: '11px' } }
+                    },
+                    yaxis: {
+                        min: 0,
+                        labels: { style: { colors: '#94a3b8', fontSize: '11px' } }
+                    },
+                    grid: { borderColor: '#eef2f6', strokeDashArray: 4, padding: { left: 8, right: 8 } },
+                    dataLabels: { enabled: false },
+                    legend: { position: 'top', horizontalAlign: 'right', fontSize: '12px', markers: { width: 8, height: 8, radius: 12 } },
+                    tooltip: { theme: 'light' }
+                }).render();
+            }
+
+            var typeCfg = subCfg.byType || {};
+            var typeSeries = typeCfg.series || [];
+            var typeLabels = typeCfg.labels || [];
+            var typeTotal = typeCfg.total || 0;
+
+            if (document.getElementById('chart-review-types') && typeSeries.length) {
+                var typeBox = document.querySelector('.w3rev-type-chart');
+                var typeW = typeBox ? (typeBox.clientWidth || 220) : 220;
+                var typeH = typeBox ? (typeBox.clientHeight || typeW) : 220;
+                var typeSize = Math.max(180, Math.round(Math.min(typeW, typeH)));
+                new ApexCharts(document.getElementById('chart-review-types'), {
+                    chart: { type: 'donut', height: typeSize, width: typeSize, fontFamily: 'inherit' },
+                    series: typeSeries,
+                    labels: typeLabels,
+                    colors: ['#316AFF', '#22c55e', '#14b8a6', '#94a3b8'],
+                    legend: { show: false },
+                    dataLabels: { enabled: false },
+                    stroke: { width: 3, colors: ['#fff'] },
+                    plotOptions: {
+                        pie: {
+                            expandOnClick: false,
+                            donut: {
+                                size: '70%',
+                                labels: {
+                                    show: true,
+                                    name: { show: false },
+                                    value: { show: false },
+                                    total: {
+                                        show: true,
+                                        showAlways: true,
+                                        label: 'Total',
+                                        fontSize: '12px',
+                                        fontWeight: 500,
+                                        color: '#94a3b8',
+                                        formatter: function () { return String(typeTotal); }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    states: { hover: { filter: { type: 'none' } }, active: { filter: { type: 'none' } } }
+                }).render();
+            }
+        });
+    }
+
+function initW3appsDetailChart() {
+    var $el = jQuery('#w3detail-downloads');
+    if (!$el.length || !window.ApexCharts) { return; }
+    var series = [];
+    var categories = [];
+    try { series = JSON.parse($el.attr('data-series') || '[]'); } catch (e) { series = []; }
+    try { categories = JSON.parse($el.attr('data-categories') || '[]'); } catch (e) { categories = []; }
+    if (!jQuery.isArray(series) || !series.length) {
+        series = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    }
+    if (!jQuery.isArray(categories) || !categories.length) {
+        categories = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    }
+    var maxVal = Math.max.apply(null, series.concat([1]));
+    new ApexCharts($el.get(0), {
+        chart: { type: 'bar', height: 120, toolbar: { show: false }, parentHeightOffset: 0, sparkline: { enabled: false } },
+        series: [{ name: 'Downloads', data: series }],
+        plotOptions: { bar: { columnWidth: '42%', borderRadius: 4, borderRadiusApplication: 'end' } },
+        dataLabels: { enabled: false },
+        stroke: { width: 0 },
+        fill: { type: 'gradient', gradient: { shade: 'light', type: 'vertical', shadeIntensity: 0.35, opacityFrom: 0.95, opacityTo: 1, stops: [0, 100], colorStops: [{ offset: 0, color: '#93c5fd' }, { offset: 100, color: '#2563eb' }] } },
+        grid: { show: false, padding: { left: 8, right: 8, top: 8, bottom: 0 } },
+        legend: { show: false },
+        yaxis: { min: 0, max: Math.ceil(maxVal * 1.2) || 1, show: false },
+        xaxis: { categories: categories, axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { fontSize: '11px', colors: '#8b95a7' } } },
+        colors: ['var(--bs-primary)'],
+        tooltip: { enabled: false }
+    }).render();
+}
+
+function initW3appsSubmissionDetail() {
+    var $notes = jQuery('#w3sdNotes');
+    var $count = jQuery('#w3sdNotesCount');
+    if (!$notes.length || !$count.length) { return; }
+    $notes.on('input', function () {
+        $count.text(String($notes.val().length));
+    });
+}
+
+
+
+function initW3appsWizardForm() {
+    var $form = jQuery('#w3aForm');
+    if (!$form.length) { return; }
+
+    var TOTAL = 5;
+    var cfg = window.w3appsReadPageConfig() || {};
+    var stepFields = cfg.stepFields || {};
+    var completedStep = parseInt(cfg.completedStep || '0', 10);
+    var ajaxBusy = false;
+    var step = parseInt(cfg.validationResumeStep || '0', 10);
+    if (!step) {
+        try {
+            step = parseInt(new URLSearchParams(window.location.search).get('step') || '1', 10);
+        } catch (e) { step = 1; }
+    }
+    if (isNaN(step) || step < 1) { step = 1; }
+    if (step > TOTAL) { step = TOTAL; }
+
+    var $panes = $form.find('.w3a-pane');
+    var $steps = jQuery('.w3a-step');
+    var $btnNext = jQuery('#w3aNext');
+    var $btnSubmit = jQuery('#w3aSubmit');
+    var $btnBack = jQuery('#w3aBack');
+    var $stepperCard = jQuery('.w3a-stepper-card');
+    var $edArea = jQuery('#edArea');
+    var $fDescription = jQuery('#fDescription');
+    var $fType = jQuery('#fType');
+    var $selList = jQuery('#w3aSelList');
+
+    function scrollTop() {
+        var el = $stepperCard.get(0);
+        if (el && typeof el.scrollIntoView === 'function') {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+            window.scrollTo(0, 0);
+        }
+    }
+
+    function pane(n) {
+        return $form.find('.w3a-pane[data-pane="' + n + '"]');
+    }
+
+    function clearClientErrors($scope) {
+        ($scope && $scope.length ? $scope : $form).find('.w3a-client-error').remove();
+    }
+
+    function showFieldError($anchor, message) {
+        if (!$anchor || !$anchor.length) { return; }
+        var $wrap = $anchor.closest('.mb-3, .w3a-link-bd, .w3a-panel-bd, .col');
+        if (!$wrap.length) { $wrap = $anchor.parent(); }
+        jQuery('<p class="text-danger w3a-client-error"></p>').text(message).appendTo($wrap);
+    }
+
+    function trimVal(sel) {
+        return String(jQuery(sel).val() || '').trim();
+    }
+
+    function syncCategoryPrimaryInput() {
+        var $primary = jQuery('#categoryPrimaryId');
+        if (!$primary.length) { return; }
+        var $box = jQuery('#w3aCatTree .w3a-cat[data-primary="1"]:checked').first();
+        if (!$box.length) {
+            $box = jQuery('#w3aCatTree .w3a-cat:checked').first();
+        }
+        $primary.val($box.length ? $box.val() : '');
+    }
+
+    function beforeW3aFormSave() {
+        if ($edArea.length && $fDescription.length) {
+            $fDescription.val($edArea.html());
+        }
+        syncCategoryPrimaryInput();
+    }
+
+    function lightValidate(n) {
+        var $pane = pane(n);
+        clearClientErrors($pane);
+        var ok = true;
+        var $focus = null;
+
+        function fail($el, msg) {
+            showFieldError($el, msg);
+            if (!$focus && $el && $el.length) { $focus = $el; }
+            ok = false;
+        }
+
+        if (n === 1) {
+            beforeW3aFormSave();
+            if (!trimVal('#fType')) {
+                fail(jQuery('.w3a-type.is-active').first().length ? jQuery('.w3a-type.is-active').first() : jQuery('#fTitle'), 'The type field is required.');
+            }
+            if (!trimVal('#fTitle')) { fail(jQuery('#fTitle'), 'The title field is required.'); }
+            if (!trimVal('#fSlug')) { fail(jQuery('#fSlug'), 'The slug field is required.'); }
+            if (!trimVal('#shortDesc')) { fail(jQuery('#shortDesc'), 'The short description field is required.'); }
+            if ($edArea.length && !String($edArea.text() || '').trim()) { fail($edArea, 'The description field is required.'); }
+            if (!trimVal('#fAuthor')) { fail(jQuery('#fAuthor'), 'The author field is required.'); }
+            if (!trimVal('#fCode')) { fail(jQuery('#fCode'), 'The code field is required.'); }
+            if (!trimVal('#fStatus')) { fail(jQuery('#fStatus'), 'The status field is required.'); }
+        }
+
+        if (n === 2 && !cfg.isEdit) {
+            var $version = $pane.find('input[name="version"]');
+            if (!String($version.val() || '').trim()) {
+                fail($version, 'The version field is required.');
+            }
+        }
+
+        if (n === 3) {
+            beforeW3aFormSave();
+            if (!jQuery('#w3aCatTree .w3a-cat:checked').length) {
+                var $catAnchor = $pane.find('.w3a-cat-lb').first();
+                fail($catAnchor.length ? $catAnchor : jQuery('#w3aCatTree'), 'Please select at least one category.');
+            }
+        }
+
+        if ($focus) {
+            try { $focus.trigger('focus'); } catch (e) { /* noop */ }
+        }
+        return ok;
+    }
+
+    function goTo(n, doScroll) {
+        if (n < 1) { n = 1; }
+        if (n > TOTAL) { n = TOTAL; }
+        step = n;
+        $panes.removeClass('is-active').filter('[data-pane="' + n + '"]').addClass('is-active');
+        $steps.each(function () {
+            var $li = jQuery(this);
+            var s = parseInt($li.attr('data-step'), 10);
+            $li.toggleClass('is-active', s === n).toggleClass('is-done', s < n);
+            $li.find('.w3a-dot').html(s < n ? '<i class="icon-check"></i>' : String(s));
+        });
+        $btnNext.toggleClass('d-none', n === TOTAL);
+        $btnSubmit.toggleClass('d-none', n !== TOTAL);
+        $btnBack.toggleClass('d-none', n === 1);
+        try {
+            var u = new URL(window.location.href);
+            u.searchParams.set('step', String(n));
+            window.history.replaceState(null, '', u.toString());
+        } catch (e) { /* noop */ }
+        if (doScroll) { scrollTop(); }
+        if (window.w3appsRefreshSelects) {
+            window.w3appsRefreshSelects($form.find('.w3a-pane.is-active'));
+        }
+    }
+
+    window.w3appsWizardGoTo = function (n, scroll) {
+        goTo(n, scroll !== false);
+    };
+
+    $steps.on('click', function () {
+        var target = parseInt(jQuery(this).attr('data-step'), 10);
+        if (target > step) {
+            for (var s = step; s < target; s++) {
+                if (!lightValidate(s)) {
+                    goTo(s, true);
+                    return;
+                }
+            }
+        }
+        goTo(target, true);
+    });
+
+    function clearServerFieldErrors() {
+        $form.find('[data-w3a-error-for]').text('');
+    }
+
+    function applyServerErrors(errors, errStep) {
+        clearClientErrors($form);
+        clearServerFieldErrors();
+        if (errors) {
+            jQuery.each(errors, function (key, msgs) {
+                var base = String(key).split('.')[0];
+                var msg = msgs && msgs.length ? msgs[0] : '';
+                if (!msg) { return; }
+                var $holder = $form.find('[data-w3a-error-for="' + base + '"]');
+                if ($holder.length) {
+                    $holder.text(msg);
+                } else {
+                    showFieldError($form.find('[name="' + base + '"]').first(), msg);
+                }
+            });
+        }
+        if (errStep) { goTo(parseInt(errStep, 10) || step, true); }
+    }
+
+    function mergeWizardResponse(response) {
+        if (!response) { return; }
+        if (response.wizard_step_url) { cfg.wizardStepUrl = response.wizard_step_url; }
+        if (response.wizard_draft_url) { cfg.wizardDraftUrl = response.wizard_draft_url; }
+        if (response.wizard_complete_url) { cfg.wizardCompleteUrl = response.wizard_complete_url; }
+        if (response.completed_step !== undefined) {
+            completedStep = parseInt(response.completed_step, 10) || completedStep;
+            cfg.completedStep = completedStep;
+        }
+        if (response.w3app_id) { cfg.w3appId = response.w3app_id; cfg.isEdit = true; }
+    }
+
+    function buildWizardFormData(extra) {
+        beforeW3aFormSave();
+        var fd = new FormData($form.get(0));
+        fd.delete('step');
+        if (extra) {
+            jQuery.each(extra, function (k, v) {
+                if (v !== undefined && v !== null) { fd.set(k, v); }
+            });
+        }
+        return fd;
+    }
+
+    function postWizard(url, extra, onSuccess) {
+        if (!url || ajaxBusy) { return; }
+        ajaxBusy = true;
+        var $busy = $btnNext.add($btnSubmit).add('#w3aDraft');
+        $busy.prop('disabled', true);
+        jQuery.ajax({
+            url: url,
+            type: 'POST',
+            data: buildWizardFormData(extra),
+            processData: false,
+            contentType: false,
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+        }).done(function (response) {
+            if (response && response.success) {
+                mergeWizardResponse(response);
+                if (response.edit_url && !cfg.w3appId && !cfg.isEdit) {
+                    window.location.href = response.edit_url;
+                    return;
+                }
+                if (typeof toastr !== 'undefined' && response.message) {
+                    toastr.success(response.message);
+                }
+                if (onSuccess) { onSuccess(response); }
+            } else if (response && response.message && typeof toastr !== 'undefined') {
+                toastr.error(response.message);
+            }
+        }).fail(function (xhr) {
+            var data = xhr.responseJSON || {};
+            applyServerErrors(data.errors || {}, data.step || data.max_step || step);
+            if (data.message && typeof toastr !== 'undefined') {
+                toastr.error(data.message);
+            }
+        }).always(function () {
+            ajaxBusy = false;
+            $busy.prop('disabled', false);
+        });
+    }
+
+    $form.find('.w3a-file-input').on('change', function () {
+        var $inp = jQuery(this);
+        var input = $inp.get(0);
+        var $label = $inp.closest('label.w3a-drop');
+        if ($inp.attr('id') === 'shotsFile' && input.files) {
+            var n = input.files.length;
+            var names = [];
+            for (var i = 0; i < Math.min(n, 3); i++) { names.push(input.files[i].name); }
+            jQuery('#w3aShotNames').text(names.join(', ') + (n > 3 ? '…' : ''));
+            jQuery('#shotsCount').text(String(n));
+            return;
+        }
+        var file = input.files && input.files[0];
+        if (!file) { return; }
+        if ($inp.attr('id') === 'zipFile') {
+            jQuery('#zipFileName').text(file.name);
+            return;
+        }
+        var $img = $label.find('.w3a-file-preview');
+        if ($img.length && file.type.indexOf('image/') === 0) {
+            $img.removeClass('d-none').attr('src', URL.createObjectURL(file));
+            $label.find('.dz-message').addClass('d-none');
+        }
+    });
+
+    $btnNext.on('click', function () {
+        if (!lightValidate(step)) { return; }
+        if (!cfg.wizardStepUrl) {
+            goTo(step + 1, true);
+            return;
+        }
+        postWizard(cfg.wizardStepUrl, { step: step }, function (response) {
+            var next = response.next_step ? parseInt(response.next_step, 10) : step + 1;
+            goTo(Math.min(next, TOTAL), true);
+        });
+    });
+    $btnBack.on('click', function () { goTo(step - 1, true); });
+    jQuery('#w3aCancel').on('click', function () {
+        window.location.href = cfg.cancelUrl || '/';
+    });
+
+    jQuery('#w3aDraft').on('click', function () {
+        if (!lightValidate(1)) {
+            goTo(1, true);
+            return;
+        }
+        var draftUrl = cfg.wizardDraftUrl || cfg.wizardStepUrl;
+        if (!draftUrl) { return; }
+        postWizard(draftUrl, { resume_step: step }, function (response) {
+            if (response.edit_url) { window.location.href = response.edit_url; }
+        });
+    });
+
+    $form.on('submit', function (e) {
+        e.preventDefault();
+        beforeW3aFormSave();
+        for (var s = 1; s <= TOTAL; s++) {
+            if (!lightValidate(s)) {
+                goTo(s, true);
+                return;
+            }
+        }
+        if (!cfg.wizardCompleteUrl) { return; }
+        postWizard(cfg.wizardCompleteUrl, { is_edit: cfg.isEdit ? '1' : '0' }, function (response) {
+            if (response.redirect_url) { window.location.href = response.redirect_url; }
+        });
+    });
+
+    $btnSubmit.on('click', function (e) {
+        e.preventDefault();
+        $form.trigger('submit');
+    });
+
+    jQuery('.w3a-type').each(function () {
+        var $card = jQuery(this);
+        if ($fType.length && $card.attr('data-type') === $fType.val()) {
+            $card.addClass('is-active');
+        } else {
+            $card.removeClass('is-active');
+        }
+    }).on('click', function () {
+        var $card = jQuery(this);
+        jQuery('.w3a-type').removeClass('is-active');
+        $card.addClass('is-active');
+        if ($fType.length && $card.attr('data-type')) {
+            $fType.val($card.attr('data-type'));
+        }
+    });
+
+    jQuery('#w3aDepType .w3a-segbtn').on('click', function () {
+        jQuery('#w3aDepType .w3a-segbtn').removeClass('is-active');
+        jQuery(this).addClass('is-active');
+    });
+
+    var depTypes = cfg.dependencyTypes || { R: 'Required', O: 'Optional', C: 'Conflict' };
+    var depBadges = cfg.dependencyTypeBadges || { R: 'bg-danger-subtle text-danger', O: 'bg-primary-subtle text-primary', C: 'bg-warning-subtle text-warning' };
+    var $depBody = jQuery('#w3aDepBody');
+
+    function depCondition(minV, maxV) {
+        var parts = [];
+        if (String(minV || '').trim()) { parts.push('≥ ' + String(minV).trim()); }
+        if (String(maxV || '').trim()) { parts.push('≤ ' + String(maxV).trim()); }
+        return parts.length ? parts.join('  ') : '—';
+    }
+
+    function reindexDepRows() {
+        if (!$depBody.length) { return; }
+        var $rows = $depBody.find('tr[data-dep-row]');
+        $rows.each(function (idx) {
+            var $tr = jQuery(this);
+            $tr.attr('data-index', String(idx));
+            $tr.find('.w3a-dep-no').text(String(idx + 1));
+            $tr.find('input[type="hidden"]').each(function () {
+                var $inp = jQuery(this);
+                var name = $inp.attr('name') || '';
+                var next = name.replace(/dependencies\[\d+\]/, 'dependencies[' + idx + ']');
+                if (next !== name) { $inp.attr('name', next); }
+            });
+        });
+        jQuery('#w3aDepEmpty').toggle(!$rows.length);
+    }
+
+    function existingDepIds() {
+        var ids = {};
+        $depBody.find('input[name$="[dependency_w3app_id]"]').each(function () {
+            var v = parseInt(jQuery(this).val(), 10);
+            if (v) { ids[v] = true; }
+        });
+        return ids;
+    }
+
+    $depBody.on('click', '.w3a-dep-remove', function () {
+        jQuery(this).closest('tr[data-dep-row]').remove();
+        reindexDepRows();
+    });
+
+    jQuery('#w3aDepAdd').on('click', function () {
+        var $typeBtn = jQuery('#w3aDepType .w3a-segbtn.is-active').first();
+        var depType = $typeBtn.attr('data-dep-type') || 'R';
+        var depLabel = $typeBtn.attr('data-dep-label') || depTypes[depType] || depType;
+        var badgeClass = $typeBtn.attr('data-dep-class') || depBadges[depType] || 'bg-secondary-subtle text-secondary';
+        var $opt = jQuery('#w3aDepSelect option:selected');
+        var depId = parseInt($opt.val(), 10);
+        if (!depId) {
+            showFieldError(jQuery('#w3aDepSelect'), 'Select a dependency W3App.');
+            return;
+        }
+        clearClientErrors(jQuery('#w3aDepSelect').closest('.card-body'));
+        if (cfg.w3appId && depId === parseInt(cfg.w3appId, 10)) {
+            showFieldError(jQuery('#w3aDepSelect'), 'A W3App cannot depend on itself.');
+            return;
+        }
+        if (existingDepIds()[depId]) {
+            showFieldError(jQuery('#w3aDepSelect'), 'This dependency is already in the list.');
+            return;
+        }
+        var title = $opt.attr('data-title') || $opt.text();
+        var code = $opt.attr('data-code') || '';
+        var minV = trimVal('#w3aDepMin');
+        var maxV = trimVal('#w3aDepMax');
+        var notes = trimVal('#depNote');
+        var idx = $depBody.find('tr[data-dep-row]').length;
+        var codeLine = code ? '<small class="text-muted">Code: ' + escapeHtml(code) + '</small>' : '';
+        var rowHtml =
+            '<tr data-dep-row data-index="' + idx + '">' +
+            '<td class="w3a-dep-no">' + (idx + 1) + '</td>' +
+            '<td><div class="d-flex align-items-center gap-2"><i class="fa-solid fa-cube text-info"></i>' +
+            '<div><div class="fw-semibold">' + escapeHtml(title) + '</div>' + codeLine + '</div></div>' +
+            '<input type="hidden" name="dependencies[' + idx + '][dependency_w3app_id]" value="' + depId + '">' +
+            '<input type="hidden" name="dependencies[' + idx + '][dependency_type]" value="' + escapeHtml(depType) + '">' +
+            '<input type="hidden" name="dependencies[' + idx + '][minimum_version]" value="' + escapeHtml(minV) + '">' +
+            '<input type="hidden" name="dependencies[' + idx + '][maximum_version]" value="' + escapeHtml(maxV) + '">' +
+            '<input type="hidden" name="dependencies[' + idx + '][notes]" value="' + escapeHtml(notes) + '">' +
+            '</td>' +
+            '<td><span class="badge ' + badgeClass + '">' + escapeHtml(depLabel) + '</span></td>' +
+            '<td>' + escapeHtml(depCondition(minV, maxV)) + '</td>' +
+            '<td>' + (notes ? escapeHtml(notes) : '—') + '</td>' +
+            '<td class="text-center"><button type="button" class="btn btn-danger shadow btn-xs sharp w3a-dep-remove" title="Remove"><i class="icon-trash-2"></i></button></td>' +
+            '</tr>';
+        jQuery('#w3aDepEmpty').remove();
+        $depBody.append(rowHtml);
+        jQuery('#w3aDepSelect').val('');
+        if (window.w3appsRefreshSelects) { window.w3appsRefreshSelects(jQuery('#w3aDepSelect').closest('.card-body')); }
+        jQuery('#w3aDepMin, #w3aDepMax, #depNote').val('');
+        jQuery('#depCount').text('0');
+        reindexDepRows();
+    });
+
+    function bindSwitch($sw, $hidden) {
+        if (!$sw.length || !$hidden.length) { return; }
+        $sw.on('click', function () {
+            var on = !$sw.hasClass('is-on');
+            $sw.toggleClass('is-on', on).attr('aria-checked', on ? 'true' : 'false');
+            $hidden.val(on ? '1' : '0');
+        });
+    }
+    bindSwitch(jQuery('#swIsCore'), jQuery('#fIsCore'));
+    bindSwitch(jQuery('#swIsFeatured'), jQuery('#fIsFeatured'));
+
+    function bindCount(inputSel, outSel) {
+        var $el = jQuery(inputSel);
+        var $out = jQuery(outSel);
+        if (!$el.length || !$out.length) { return; }
+        var sync = function () { $out.text(String($el.val() || '').length); };
+        $el.on('input', sync);
+        sync();
+    }
+    bindCount('#shortDesc', '#shortCount');
+    bindCount('#depNote', '#depCount');
+
+    function escapeHtml(s) {
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    }
+
+    function updateGroupCounts() {
+        jQuery('.w3a-tr--grp .w3a-gcount').each(function () {
+            var $gc = jQuery(this);
+            var $grpInput = $gc.closest('.w3a-tr').find('.w3a-cat-grp');
+            var target = $grpInput.attr('data-target');
+            if (!target) { return; }
+            $gc.text(String(jQuery('#' + target + ' .w3a-cat:checked').length));
+        });
+    }
+
+    function syncGroup(groupId) {
+        if (!groupId) { return; }
+        var $group = jQuery('#' + groupId);
+        if (!$group.length) { return; }
+        var $all = $group.find('.w3a-cat');
+        var checked = $group.find('.w3a-cat:checked').length;
+        var $grp = jQuery('.w3a-cat-grp[data-target="' + groupId + '"]');
+        if ($grp.length) {
+            $grp.prop('checked', checked > 0 && checked === $all.length);
+            $grp.prop('indeterminate', checked > 0 && checked < $all.length);
+        }
+        updateGroupCounts();
+    }
+
+    function syncCatSortOrders() {
+        $selList.find('.w3a-sel-row').each(function (idx) {
+            jQuery(this).find('.w3a-cat-sort').val(String(idx));
+        });
+    }
+
+    function applyPrimaryFromFirstSorted() {
+        var $first = $selList.find('.w3a-sel-row').first();
+        if (!$first.length) { return; }
+        var name = $first.attr('data-cat');
+        jQuery('.w3a-cat').removeAttr('data-primary');
+        jQuery('.w3a-cat').filter(function () {
+            return jQuery(this).attr('data-name') === name;
+        }).attr('data-primary', '1');
+        $selList.find('.w3a-pill--primary').remove();
+        jQuery('<span class="w3a-pill w3a-pill--primary">Primary</span>').insertBefore($first.find('.w3a-del'));
+    }
+
+    function initCatSelSortable() {
+        if (!$selList.length || !jQuery.fn.sortable) { return; }
+        if ($selList.hasClass('ui-sortable')) {
+            $selList.sortable('destroy');
+        }
+        if (!$selList.find('.w3a-sel-row').length) { return; }
+        $selList.sortable({
+            handle: '.w3a-handle',
+            axis: 'y',
+            cursor: 'grabbing',
+            opacity: 0.9,
+            placeholder: 'w3a-sel-placeholder',
+            forcePlaceholderSize: true,
+            tolerance: 'pointer',
+            update: function () {
+                applyPrimaryFromFirstSorted();
+                syncCatSortOrders();
+            }
+        }).disableSelection();
+    }
+
+    function buildSelectedList() {
+        if (!$selList.length) { return; }
+        $selList.empty();
+        var $checked = jQuery('#w3aCatTree .w3a-cat:checked');
+        jQuery('#w3aCatCount').text(String($checked.length));
+        $checked.each(function () {
+            var $box = jQuery(this);
+            var name = $box.attr('data-name') || '';
+            var path = $box.attr('data-path') || '';
+            var pathLine = path
+                ? '<small>' + escapeHtml(path) + ' &rarr; ' + escapeHtml(name) + '</small>'
+                : '<small>' + escapeHtml(name) + '</small>';
+            var primary = $box.attr('data-primary') === '1'
+                ? '<span class="w3a-pill w3a-pill--primary">Primary</span>'
+                : '';
+            $selList.append(
+                jQuery('<div class="w3a-sel-row"></div>').attr('data-cat', name).html(
+                    '<i class="fa-solid fa-grip-vertical w3a-handle" aria-hidden="true"></i>' +
+                    '<span class="w3a-sel-tx"><b>' + escapeHtml(name) + '</b>' + pathLine + '</span>' +
+                    primary +
+                    '<input type="number" class="form-control form-control-sm w3a-cat-sort" name="category_map_sort_order[' + escapeHtml($box.val()) + ']" min="0" value="0" aria-label="Category map sort order" style="width:4rem" title="Sort order">' +
+                    '<button class="w3a-del" type="button" title="Remove" data-uncheck="' + escapeHtml(name) + '"><i class="icon-trash"></i></button>'
+                )
+            );
+        });
+        syncCatSortOrders();
+        updateGroupCounts();
+        initCatSelSortable();
+    }
+
+    $selList.on('click', '.w3a-del[data-uncheck]', function () {
+        var n = jQuery(this).attr('data-uncheck');
+        jQuery('.w3a-cat').filter(function () {
+            return jQuery(this).attr('data-name') === n;
+        }).each(function () {
+            var $c = jQuery(this);
+            $c.prop('checked', false);
+            syncGroup($c.attr('data-group'));
+        });
+        buildSelectedList();
+    });
+
+    jQuery('#w3aCatTree').on('change', '.w3a-cat', function () {
+        var $box = jQuery(this);
+        syncGroup($box.attr('data-group'));
+        buildSelectedList();
+    });
+
+    jQuery('#w3aCatTree').on('change', '.w3a-cat-grp', function () {
+        var $grp = jQuery(this);
+        var target = $grp.attr('data-target');
+        jQuery('#' + target + ' .w3a-cat').prop('checked', $grp.prop('checked'));
+        syncGroup(target);
+        buildSelectedList();
+    });
+
+    jQuery('#w3aCatTree').on('click', '.w3a-chevbtn[data-target]', function () {
+        var $btn = jQuery(this);
+        var $block = jQuery('#' + $btn.attr('data-target'));
+        if (!$block.length) { return; }
+        var collapsed = $block.toggleClass('d-none').hasClass('d-none');
+        $btn.find('.chev').toggleClass('icon-chevron-down', !collapsed).toggleClass('icon-chevron-right', collapsed);
+        $btn.attr('aria-expanded', collapsed ? 'false' : 'true');
+        $btn.closest('.w3a-tr--grp').attr('data-expanded', collapsed ? 'false' : 'true');
+    });
+
+    jQuery('#w3aCatTree').on('click', '.w3a-tr--child .w3a-tr-lbl, .w3a-tr--grp .w3a-tr-lbl', function () {
+        var $box = jQuery(this).closest('.w3a-tr').find('.w3a-cat');
+        if (!$box.length) { return; }
+        $box.prop('checked', !$box.prop('checked')).trigger('change');
+    });
+
+    function expandCatGroup($block) {
+        if (!$block || !$block.length) { return; }
+        $block.find('.w3a-tree-children').removeClass('d-none');
+        var $btn = $block.find('.w3a-chevbtn[data-target]');
+        $btn.attr('aria-expanded', 'true');
+        $btn.find('.chev').addClass('icon-chevron-down').removeClass('icon-chevron-right');
+        $block.find('.w3a-tr--grp').attr('data-expanded', 'true');
+    }
+
+    jQuery('#w3aCatSearch').on('input', function () {
+        var q = String(jQuery(this).val() || '').trim().toLowerCase();
+        jQuery('#w3aCatTree .w3a-cat-block').each(function () {
+            var $block = jQuery(this);
+            var anyVisible = false;
+            $block.find('.w3a-tr--child').each(function () {
+                var $row = jQuery(this);
+                var match = q.length === 0 || ($row.text() || '').toLowerCase().indexOf(q) !== -1;
+                $row.toggleClass('is-hidden', !match);
+                if (match) { anyVisible = true; }
+            });
+            var $grpRow = $block.find('.w3a-tr--grp');
+            if (q.length === 0) {
+                $grpRow.removeClass('is-hidden');
+                return;
+            }
+            if (anyVisible) {
+                expandCatGroup($block);
+                $grpRow.removeClass('is-hidden');
+                return;
+            }
+            var parentMatch = (($block.attr('data-parent') || '').toLowerCase().indexOf(q) !== -1);
+            $grpRow.toggleClass('is-hidden', !parentMatch);
+            $block.find('.w3a-tr--child').toggleClass('is-hidden', !parentMatch);
+            if (parentMatch) { expandCatGroup($block); }
+        });
+    });
+
+    jQuery('.w3a-tree-children').each(function () {
+        syncGroup(this.id);
+    });
+    buildSelectedList();
+
+    jQuery('#w3aHrTree').on('click', '.w3a-hr-chev[data-target]', function () {
+        var $btn = jQuery(this);
+        var $block = jQuery('#' + $btn.attr('data-target'));
+        if (!$block.length) { return; }
+        var collapsed = $block.toggleClass('d-none').hasClass('d-none');
+        $btn.find('.chev').toggleClass('icon-chevron-down', !collapsed).toggleClass('icon-chevron-right', collapsed);
+        $btn.attr('aria-expanded', collapsed ? 'false' : 'true');
+    });
+
+    jQuery('.w3a-ed-btn[data-cmd]').on('click', function () {
+        var cmd = jQuery(this).attr('data-cmd');
+        var area = $edArea.get(0);
+        if (area && typeof area.focus === 'function') { area.focus(); }
+        if (cmd === 'createLink') {
+            var url = window.prompt('Enter link URL:', 'https://');
+            if (url) { document.execCommand('createLink', false, url); }
+        } else if (cmd === 'insertImage') {
+            var src = window.prompt('Enter image URL:', 'https://');
+            if (src) { document.execCommand('insertImage', false, src); }
+        } else {
+            document.execCommand(cmd, false, null);
+        }
+    });
+    jQuery('#edFmt').on('change', function () {
+        var area = $edArea.get(0);
+        if (area && typeof area.focus === 'function') { area.focus(); }
+        document.execCommand('formatBlock', false, jQuery(this).val());
+    });
+    jQuery('.w3a-ed-full').on('click', function () {
+        $edArea.toggleClass('is-full');
+        jQuery(this).html($edArea.hasClass('is-full') ? '<i class="fa-solid fa-compress"></i>' : '<i class="fa-solid fa-expand"></i>');
+    });
+
+    if (typeof Tagify !== 'undefined') {
+        jQuery('#kwTags, #ftTags').each(function () {
+            if (this.__tagify) { return; }
+            new Tagify(this, {
+                dropdown: { enabled: 0 },
+                delimiters: ',',
+                originalInputValueFormat: function (valuesArr) {
+                    return valuesArr.map(function (item) { return item.value; }).join(',');
+                }
+            });
+        });
+    }
+
+    goTo(step, false);
+}
+
+function AppManager() {
+    return {
+        init: function () {
+            initW3appsShell();
+            initW3appsCatalogList();
+            initW3appsAuthors();
+            initW3appsAuthorVerification();
+            initW3appsCategories();
+            initW3appsThemePresets();
+            initW3appsAssets();
+            initW3appsVersionForm();
+            initW3appsDashboard();
+            initW3appsDownloadAnalytics();
+            initW3appsSubmissionsDashboard();
+            initW3appsDetailChart();
+            initW3appsSubmissionDetail();
+            initW3appsWizardForm();
+
+            var hash = window.location.hash.replace(/^#/, '');
+            if (hash.indexOf('step') === 0 && typeof window.w3appsWizardGoTo === 'function') {
+                var n = parseInt(hash.replace('step', ''), 10);
+                if (!isNaN(n)) { window.w3appsWizardGoTo(n, false); }
+            }
+        },
+        ajaxLoad: function () {
+            initW3appsDefaultSelects(jQuery(document));
+        }
+    };
+}
+
+jQuery(document).ready(function () {
+    AppManager().init();
+});
+
+jQuery(document).ajaxComplete(function () {
+    AppManager().ajaxLoad();
+});
+
